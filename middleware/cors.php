@@ -6,7 +6,7 @@ header("Content-Type: application/json; charset=UTF-8");
 $allowedOrigins = [
     "http://localhost:3000",
     // "http://uin-kepegawaian.test",
-    "http://uin-kepegawaian-frontend.test",
+    // "http://uin-kepegawaian-frontend.test",
 ];
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';

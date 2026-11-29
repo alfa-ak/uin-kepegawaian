@@ -203,76 +203,76 @@ elseif ($method == "POST") {
 
 elseif ($method == "PUT") {
 
-    if (!$id) {
-        response(false, "ID pegawai wajib diisi", null, 400);
+
+    $id = (int) ($input['id'] ?? 0);
+
+    if ($id <= 0) {
+        response(false, 'ID pegawai wajib diisi.', null, 422);
     }
 
-    $data = getInput();
 
-    $errors = validasi($data);
 
-    if (!empty($errors)) {
-        response(false, "Validasi gagal", $errors, 422);
+    $nip = trim($input['nip'] ?? '');
+    $nama = trim($input['nama'] ?? '');
+    $jabatan = trim($input['jabatan'] ?? '');
+
+    $gaji = $input['gaji_pokok'] ?? '';
+    $tunjangan = $input['tunjangan'] ?? 0;
+    $potongan = $input['potongan'] ?? 0;
+
+    if (
+        $nip === '' ||
+        $nama === '' ||
+        $jabatan === '' ||
+        !is_numeric($gaji) ||
+        !is_numeric($tunjangan) ||
+        !is_numeric($potongan)
+    ) {
+        response(false, 'Data edit belum lengkap atau tidak valid.', null, 422);
     }
 
-    // Periksa data pegawai
-    $stmt = $conn->prepare(
-        "SELECT id FROM pegawai WHERE id = ?"
-    );
-
-    $stmt->execute([$id]);
-
-    if (!$stmt->fetch()) {
-        response(false, "Data pegawai tidak ditemukan", null, 404);
+    if (
+        $gaji < 0 ||
+        $tunjangan < 0 ||
+        $potongan < 0 ||
+        $potongan > ($gaji + $tunjangan)
+    ) {
+        response(false, 'Nominal gaji tidak valid.', null, 422);
     }
 
-    $nip = trim($data['nip']);
-    $nama = trim($data['nama']);
-    $jabatan = trim($data['jabatan']);
+    $stmt = $conn->prepare("
+        UPDATE pegawai SET
+            nip = :nip,
+            nama = :nama,
+            jabatan = :jabatan,
+            gaji_pokok = :gaji,
+            tunjangan = :tunjangan,
+            potongan = :potongan,
+            total_gaji = :total
+        WHERE id = :id
+    ");
 
-    $gaji = (int) $data['gaji_pokok'];
-    $tunjangan = (int) ($data['tunjangan'] ?? 0);
-    $potongan = (int) ($data['potongan'] ?? 0);
+    $stmt->execute([
+        'nip' => $nip,
+        'nama' => $nama,
+        'jabatan' => $jabatan,
+        'gaji' => $gaji,
+        'tunjangan' => $tunjangan,
+        'potongan' => $potongan,
+        'total' => $gaji + $tunjangan - $potongan,
+        'id' => $id
+    ]);
 
-    $total = $gaji + $tunjangan - $potongan;
+    if ($stmt->rowCount() === 0) {
+        $check = $conn->prepare("SELECT id FROM pegawai WHERE id = :id");
+        $check->execute(['id' => $id]);
 
-    try {
-
-        $stmt = $conn->prepare(
-            "UPDATE pegawai SET
-                nip = ?,
-                nama = ?,
-                jabatan = ?,
-                gaji_pokok = ?,
-                tunjangan = ?,
-                potongan = ?,
-                total_gaji = ?
-             WHERE id = ?"
-        );
-
-        $stmt->execute([
-            $nip,
-            $nama,
-            $jabatan,
-            $gaji,
-            $tunjangan,
-            $potongan,
-            $total,
-            $id
-        ]);
-
-        response(true, "Data pegawai berhasil diubah", [
-            "id" => $id,
-            "total_gaji" => $total
-        ]);
-    } catch (PDOException $e) {
-
-        if ($e->getCode() == "23000") {
-            response(false, "NIP sudah digunakan pegawai lain", null, 409);
+        if (!$check->fetch()) {
+            response(false, 'Data pegawai tidak ditemukan.', null, 404);
         }
-
-        response(false, "Gagal mengubah data", null, 500);
     }
+
+    response(true, 'Data pegawai berhasil diperbarui.', null, 200);
 }
 
 
